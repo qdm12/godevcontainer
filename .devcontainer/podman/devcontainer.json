@@ -175,7 +175,6 @@
                 "go.toolsEnvVars": {
                     "CGO_ENABLED": "0"
                 },
-                "go.useLanguageServer": true,
                 "go.testEnvVars": {
                     "CGO_ENABLED": "1"
                 },
