@@ -181,7 +181,11 @@
                 "[go]": {
                     "editor.codeActionsOnSave": {
                         "source.organizeImports": "always"
-                    }
+                    },
+                    "editor.defaultFormatter": "golang.go"
+                },
+                "[go.mod]": {
+                    "editor.defaultFormatter": "golang.go"
                 },
                 "gopls": {
                     "usePlaceholders": false,
