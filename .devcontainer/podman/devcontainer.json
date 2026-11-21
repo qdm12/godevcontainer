@@ -119,7 +119,7 @@
         {
             "source": "${localEnv:HOME}/AGENTS.md",
             "target": "/home/user/AGENTS.md",
-            "type": "bind"
+            "type": "bind,readonly"
         },
         // Engine: the host's rootless podman, reached through its API socket and mounted at
         // Docker's canonical path, so docker and docker compose need no variable at all.

@@ -112,7 +112,7 @@
         {
             "source": "${localEnv:HOME}/AGENTS.md",
             "target": "/home/user/AGENTS.md",
-            "type": "bind"
+            "type": "bind,readonly"
         },
         // Engine: the host's Docker daemon, reached through its own Unix socket and
         // mounted at the same path, so docker, docker compose and any Docker SDK work
