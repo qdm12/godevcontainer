@@ -1,6 +1,6 @@
-# Go Dev Container
+# Go dev container
 
-**Ultimate Go development container for Visual Studio Code**
+Ultimate Go development container for Visual Studio Code
 
 [![godevcontainer](https://github.com/qdm12/godevcontainer/raw/master/title.png)](https://hub.docker.com/r/qmcgaw/godevcontainer)
 
@@ -79,7 +79,7 @@
         docker run -it --rm -v "/yourrepopath:/repository" qmcgaw/devtainr:v0.2.0 -dev go -path /repository -name projectname
         ```
 
-        Or use the [built binary](https://github.com/qdm12/devtainr#binary)
+      Or use the [built binary](https://github.com/qdm12/devtainr#binary)
     - Or manually: download this repository and put the [.devcontainer](.devcontainer) directory in your project. It holds a `docker/` and a `podman/` configuration, pick the one matching your container engine.
 1. If you have a *.vscode/settings.json*, eventually move the settings to *`.devcontainer/*/devcontainer.json`* in the `"settings"` section as *.vscode/settings.json* take precedence over the settings defined in *.devcontainer/*/devcontainer.json*.
 1. Open the command palette in Visual Studio Code (CTRL+SHIFT+P) and select `Dev Containers: Open Folder in Container...` and choose your project directory
@@ -130,7 +130,7 @@ See the [.devcontainer/README.md](.devcontainer/README.md) document in your repo
 
 When you extend the image in a Dockerfile, the build runs as the unprivileged account: use `USER root` before instructions that do need root, and `USER user` to give it back.
 
-### docker-compose.yml
+### `docker-compose.yml`
 
 You can create a `.devcontainer/docker-compose.yml` to create the devcontainer and other containers at the same time:
 
@@ -161,4 +161,4 @@ Finally, open the command palette in Visual Studio Code (CTRL+SHIFT+P) and selec
 
 ## License
 
-This repository is under an [MIT license](https://github.com/qdm12/godevcontainer/master/LICENSE) unless indicated otherwise.
+This repository is under an [MIT license](https://github.com/qdm12/godevcontainer/blob/master/LICENSE) unless indicated otherwise.
