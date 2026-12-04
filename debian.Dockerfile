@@ -122,7 +122,7 @@ COPY --chown="${USER_UID}:${USER_GID}" --from=helm /bin /usr/local/bin/helm
 # Go ones included. How it merges with a devcontainer.json is documented in .devcontainer/README.md.
 # It replaces the label basedevcontainer ships, a LABEL overriding the inherited value entirely:
 # the list below is this repository's own, taken from devcontainer.json, so what the base image
-# pre-defines (Bookmarks, git-graph, rumdl, ...) is absent from the image unless listed here.
+# pre-defines (Bookmarks, git-graph, quicktype, ...) is absent from the image unless listed here.
 LABEL devcontainer.metadata="[ \
     { \
         \"postCreateCommand\": \"~/.ssh.sh\", \
@@ -135,7 +135,6 @@ LABEL devcontainer.metadata="[ \
             \"extensions\": [ \
                 \"bajdzis.vscode-database\", \
                 \"bierner.emojisense\", \
-                \"davidanson.vscode-markdownlint\", \
                 \"eamodio.gitlens\", \
                 \"github.vscode-pull-request-github\", \
                 \"golang.go\", \
@@ -143,6 +142,7 @@ LABEL devcontainer.metadata="[ \
                 \"IBM.output-colorizer\", \
                 \"ms-azuretools.vscode-docker\", \
                 \"redhat.vscode-yaml\", \
+                \"rvben.rumdl\", \
                 \"shardulm94.trailing-spaces\", \
                 \"stkb.rewrap\", \
                 \"tamasfe.even-better-toml\", \
