@@ -157,6 +157,7 @@
                 "redhat.vscode-yaml", // Kubernetes, Drone syntax highlighting
                 "shardulm94.trailing-spaces", // Show trailing spaces
                 "stkb.rewrap", // rewrap comments after n characters on one line
+                "tamasfe.even-better-toml",
                 "vscode-icons-team.vscode-icons" // Better file extension icons
             ],
             "settings": {
