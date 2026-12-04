@@ -94,7 +94,7 @@ The non root user is configurable with container build arguments, defined both i
 
 | Build argument | Default | Description |
 | --- | --- | --- |
-| `USERNAME` | `user` | account name, home is `/home/$USERNAME`. Update the `"remoteUser"` key and mount targets in `devcontainer.json` to match this one if changed. |
+| `USERNAME` | `user` | account name, home is `/home/$USERNAME`. The mount targets in `devcontainer.json` are written as `/home/user`, so update those if you change it. |
 | `GROUP_NAME` | `user` | name of the account's primary group |
 | `USER_UID` | `1000` | user ID of the account |
 | `USER_GID` | `1000` | group ID of the account's primary group (`$GROUP_NAME`) |
@@ -129,6 +129,10 @@ The shell prints `Running as root` at startup, so you always know which account 
 See the [.devcontainer/README.md](.devcontainer/README.md) document in your repository.
 
 When you extend the image in a Dockerfile, the build runs as the unprivileged account: use `USER root` before instructions that do need root, and `USER user` to give it back.
+
+### `devcontainer.json`
+
+A part of the configuration of the dev container is baked into the image as a `devcontainer.metadata` label and can be merged with configuration from a `devcontainer.json` file. See [where the configuration lives](.devcontainer/README.md#where-the-configuration-lives) for more details.
 
 ### `docker-compose.yml`
 

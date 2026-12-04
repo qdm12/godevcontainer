@@ -1,14 +1,11 @@
 {
-    // See https://containers.dev/implementors/json_reference/
+    // See https://containers.dev/implementors/json_reference/. The image's devcontainer.metadata
+    // label already provides part of this configuration, and the keys below win over it:
+    // see .devcontainer/README.md.
     "name": "project-dev",
-    // The image builds an unprivileged account (uid/gid 1000 by default, name `user`)
-    // and runs as it. Keep this value in sync with the USERNAME build argument, and
-    // with the /home/user paths below, if you rebuild the image with other values.
-    "remoteUser": "user",
+    // TZ, GH_TOKEN and SSH_AUTH_SOCK come from the image's label: only what the image cannot
+    // know, the engine this configuration drives, is set here.
     "containerEnv": {
-        "TZ": "", // User defined timezone
-        "GH_TOKEN": "${localEnv:GH_TOKEN}", // GitHub token for GitHub CLI, used for `gh auth login` in the container
-        "SSH_AUTH_SOCK": "/tmp/ssh-agent.sock", // Comment out if not using the SSH agent
         // podman is the podman-remote symlink of the image, and since Podman 5 it ignores
         // DOCKER_HOST: it resolves its destination from its own connection configuration,
         // defaulting to ${XDG_RUNTIME_DIR}/podman/podman.sock, which does not exist here -
@@ -24,7 +21,7 @@
     "build": {
         "dockerfile": "../Dockerfile",
         // The unprivileged account the image creates and runs as (see the README,
-        // "Non-root user"). They must match "remoteUser" above and the /home/user
+        // "Non-root user"). They must match the account the image runs as and the /home/user
         // mount targets below. Rootless podman needs no DOCKER_GID: its socket already
         // belongs to you, and --userns=keep-id below maps your host UID into the container.
         "args": {
@@ -46,7 +43,8 @@
         // the image owns, and podman-only: the Docker engine rejects this flag.
         "--userns=keep-id"
     ],
-    "postCreateCommand": "~/.ssh.sh && go mod download && go mod tidy",
+    // The image's label carries ~/.ssh.sh and runs it before this command.
+    "postCreateCommand": "go mod download && go mod tidy",
     // Mount the checkout at the SAME absolute path it has on the host. A path handed
     // to the host engine (`docker run -v $PWD/data:/data`, build contexts) then refers
     // to the same files inside and outside the container.
@@ -141,67 +139,5 @@
             "target": "/home/user/.config/containers/auth.json",
             "type": "bind"
         }
-    ],
-    "customizations": {
-        "vscode": {
-            "extensions": [
-                "bajdzis.vscode-database",
-                "bierner.emojisense", // Emoji sense for markdown
-                "davidanson.vscode-markdownlint",
-                "eamodio.gitlens",
-                "github.vscode-pull-request-github",
-                "golang.go",
-                "Gruntfuggly.todo-tree",
-                "IBM.output-colorizer", // Colorize your output/test logs
-                "ms-azuretools.vscode-docker", // Docker integration and linting
-                "redhat.vscode-yaml", // Kubernetes, Drone syntax highlighting
-                "shardulm94.trailing-spaces", // Show trailing spaces
-                "stkb.rewrap", // rewrap comments after n characters on one line
-                "tamasfe.even-better-toml",
-                "vscode-icons-team.vscode-icons" // Better file extension icons
-            ],
-            "settings": {
-                "files.eol": "\n",
-                "editor.formatOnSave": true,
-                "terminal.integrated.env.linux": {
-                    "SSH_AUTH_SOCK": "/tmp/ssh-agent.sock"
-                },
-                "go.buildTags": "",
-                "go.toolsEnvVars": {
-                    "CGO_ENABLED": "0"
-                },
-                "go.testEnvVars": {
-                    "CGO_ENABLED": "1"
-                },
-                "go.testFlags": [
-                    "-v",
-                    "-race"
-                ],
-                "go.testTimeout": "10s",
-                "go.coverOnSingleTest": true,
-                "go.coverOnSingleTestFile": true,
-                "go.coverOnTestPackage": true,
-                "go.lintTool": "golangci-lint",
-                "go.lintOnSave": "package",
-                "[go]": {
-                    "editor.codeActionsOnSave": {
-                        "source.organizeImports": "always"
-                    },
-                    "editor.defaultFormatter": "golang.go"
-                },
-                "[go.mod]": {
-                    "editor.defaultFormatter": "golang.go"
-                },
-                "gopls": {
-                    "usePlaceholders": false,
-                    "staticcheck": true,
-                    "formatting.gofumpt": true
-                },
-                // Docker settings
-                "remote.extensionKind": {
-                    "ms-azuretools.vscode-docker": "workspace"
-                }
-            }
-        }
-    }
+    ]
 }

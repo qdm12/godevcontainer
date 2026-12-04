@@ -69,9 +69,10 @@ jobs:
   # .devcontainer/podman/devcontainer.json, and checks the CLI reported success.
   # The action loads the exported image, prepares the mock host files the bind
   # mounts point at (~/.gitconfig, ~/AGENTS.md, ~/.ssh/*, ...) and, for Podman,
-  # a rootless API socket. --skip-post-create is its default: postCreateCommand
-  # runs ~/.ssh.sh and `go mod download`, which need a real SSH setup, while
-  # this job only checks that a container starts.
+  # a rootless API socket. --skip-post-create is its default: the postCreateCommand
+  # chain (~/.ssh.sh, coming from the image's devcontainer.metadata label, then
+  # `go mod download`) needs a real SSH setup, while this job only checks that a
+  # container starts.
   # DOCKER_GID is left empty, so no docker group is added to the image and
   # the mounted engine socket is out of reach for the container's user.
   devcontainer-up:

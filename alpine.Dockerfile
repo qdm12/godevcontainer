@@ -111,3 +111,65 @@ COPY --chown="${USER_UID}:${USER_GID}" --from=stern /bin /usr/local/bin/stern
 COPY --chown="${USER_UID}:${USER_GID}" --from=kubectx /bin /usr/local/bin/kubectx
 COPY --chown="${USER_UID}:${USER_GID}" --from=kubens /bin /usr/local/bin/kubens
 COPY --chown="${USER_UID}:${USER_GID}" --from=helm /bin /usr/local/bin/helm
+
+# Dev container metadata, read from the image by the VSCode Dev Containers extension and by
+# the Dev Containers CLI: https://containers.dev/implementors/spec/#image-metadata
+# It carries ~/.ssh.sh, TZ, SSH_AUTH_SOCK, GH_TOKEN, and the VSCode extensions and settings, the
+# Go ones included. How it merges with a devcontainer.json is documented in .devcontainer/README.md.
+# It replaces the label basedevcontainer ships, a LABEL overriding the inherited value entirely:
+# the list below is this repository's own, taken from devcontainer.json, so what the base image
+# pre-defines (Bookmarks, git-graph, rumdl, ...) is absent from the image unless listed here.
+LABEL devcontainer.metadata="[ \
+    { \
+        \"postCreateCommand\": \"~/.ssh.sh\", \
+        \"containerEnv\": { \
+            \"TZ\": \"\${localEnv:TZ}\", \
+            \"SSH_AUTH_SOCK\": \"/tmp/ssh-agent.sock\", \
+            \"GH_TOKEN\": \"\${localEnv:GH_TOKEN}\" \
+        }, \
+        \"customizations\": {\"vscode\": { \
+            \"extensions\": [ \
+                \"bajdzis.vscode-database\", \
+                \"bierner.emojisense\", \
+                \"davidanson.vscode-markdownlint\", \
+                \"eamodio.gitlens\", \
+                \"github.vscode-pull-request-github\", \
+                \"golang.go\", \
+                \"Gruntfuggly.todo-tree\", \
+                \"IBM.output-colorizer\", \
+                \"ms-azuretools.vscode-docker\", \
+                \"redhat.vscode-yaml\", \
+                \"shardulm94.trailing-spaces\", \
+                \"stkb.rewrap\", \
+                \"tamasfe.even-better-toml\", \
+                \"vscode-icons-team.vscode-icons\" \
+            ], \
+            \"settings\": { \
+                \"files.eol\": \"\\n\", \
+                \"editor.formatOnSave\": true, \
+                \"terminal.integrated.env.linux\": {\"SSH_AUTH_SOCK\": \"/tmp/ssh-agent.sock\"}, \
+                \"go.buildTags\": \"\", \
+                \"go.toolsEnvVars\": {\"CGO_ENABLED\": \"0\"}, \
+                \"go.testEnvVars\": {\"CGO_ENABLED\": \"1\"}, \
+                \"go.testFlags\": [\"-v\", \"-race\"], \
+                \"go.testTimeout\": \"10s\", \
+                \"go.coverOnSingleTest\": true, \
+                \"go.coverOnSingleTestFile\": true, \
+                \"go.coverOnTestPackage\": true, \
+                \"go.lintTool\": \"golangci-lint\", \
+                \"go.lintOnSave\": \"package\", \
+                \"[go]\": { \
+                    \"editor.codeActionsOnSave\": {\"source.organizeImports\": \"always\"}, \
+                    \"editor.defaultFormatter\": \"golang.go\" \
+                }, \
+                \"[go.mod]\": {\"editor.defaultFormatter\": \"golang.go\"}, \
+                \"gopls\": { \
+                    \"usePlaceholders\": false, \
+                    \"staticcheck\": true, \
+                    \"formatting.gofumpt\": true \
+                }, \
+                \"remote.extensionKind\": {\"ms-azuretools.vscode-docker\": \"workspace\"} \
+            } \
+        }} \
+    } \
+]"
