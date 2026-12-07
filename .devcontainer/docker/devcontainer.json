@@ -102,10 +102,12 @@
             "target": "/home/user/.ssh/allowed_signers",
             "type": "bind,readonly"
         },
-        // Machine-specific agent context
+        // Machine-specific agent context, mounted at the filesystem root: an agent finds
+        // it by walking up from its working directory to /, so one file covers every
+        // checkout whatever `localWorkspaceFolder` is.
         {
             "source": "${localEnv:HOME}/AGENTS.md",
-            "target": "/home/user/AGENTS.md",
+            "target": "/AGENTS.md",
             "type": "bind,readonly"
         },
         // Engine: the host's Docker daemon, reached through its own Unix socket and
