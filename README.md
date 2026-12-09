@@ -90,7 +90,7 @@ The image runs using an unprivileged account `user`, created by the [base image]
 
 💁 In case you need root access, see [the root user section](#root-user)
 
-The non root user is configurable with container build arguments, defined both in the Dockerfiles and in the devcontainer.json files:
+The non root user is configurable with container build arguments, declared in [alpine.Dockerfile](alpine.Dockerfile) and [debian.Dockerfile](debian.Dockerfile). They apply when you build the image yourself; the published image on `ghcr.io` uses the defaults below:
 
 | Build argument | Default | Description |
 | --- | --- | --- |
@@ -99,6 +99,14 @@ The non root user is configurable with container build arguments, defined both i
 | `USER_UID` | `1000` | user ID of the account |
 | `USER_GID` | `1000` | group ID of the account's primary group (`$GROUP_NAME`) |
 | `DOCKER_GID` | | create a `docker` group with this GID and put the account in it, to reach a rootful engine's socket, see [Container engine](.devcontainer/README.md#docker-engine) |
+
+They are build arguments of *this* image, so they are passed to its Dockerfile and to nothing else. The `.devcontainer/Dockerfile` that a devcontainer build layers on top of the published image declares no `ARG`: adding these keys to its `build.args` is silently ignored (`one or more build args were not consumed`), and the account stays `user` with uid and gid 1000. To use other values, build the image and point `build.dockerfile` at it:
+
+```sh
+podman build -f alpine.Dockerfile --build-arg USER_UID=$(id -u) -t godevcontainer:local .
+```
+
+To only match your host uid, without rebuilding the image, set both `"containerUser": "user"` and `"updateRemoteUserUID": true` in `devcontainer.json`: the extension then rewrites the account's uid at container creation, in a derived image tagged `...-uid`. Both keys are needed, since the spec applies `updateRemoteUserUID` only when `containerUser` or `remoteUser` is explicitly set - the image's own `USER` instruction does not count. Under podman, `--userns=keep-id` does the mapping instead, as [podman/devcontainer.json](.devcontainer/podman/devcontainer.json) already shows.
 
 The unprivileged account:
 

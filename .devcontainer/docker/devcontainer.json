@@ -3,21 +3,18 @@
     // label already provides part of this configuration, and the keys below win over it:
     // see .devcontainer/README.md.
     "name": "project-dev",
+    // The account the image runs as is baked into it: `user`, uid and gid 1000, home /home/user,
+    // which the /home/user mount targets below must match. No build argument changes it from here:
+    // ../Dockerfile is a single FROM of the published image and declares no ARG, so anything passed
+    // is discarded - podman warns `one or more build args were not consumed`, buildx says nothing,
+    // and the account stays uid 1000 either way. To build the image with another name or UID, run
+    // alpine.Dockerfile or debian.Dockerfile from the repository root with --build-arg USER_UID=...
+    // and point the dockerfile key at it. To just match your host uid, set "containerUser": "user"
+    // with "updateRemoteUserUID": true: the extension rewrites the account's uid at container
+    // creation. Both keys are required, as the spec only applies updateRemoteUserUID when
+    // containerUser or remoteUser is set explicitly, which the image's USER instruction is not.
     "build": {
-        "dockerfile": "../Dockerfile",
-        // The unprivileged account the image creates and runs as (see the README,
-        // "Non-root user"). They must match the account the image runs as and the /home/user
-        // mount targets below. DOCKER_GID is read from the host environment, empty
-        // meaning the docker group is not created in the image: use
-        // DOCKER_GID=$(stat -c %g /var/run/docker.sock) to bake in the group allowed
-        // to open a rootful engine's socket. Docker Desktop needs nothing.
-        "args": {
-            "USERNAME": "user",
-            "GROUP_NAME": "user",
-            "USER_UID": "1000",
-            "USER_GID": "1000",
-            "DOCKER_GID": "${localEnv:DOCKER_GID}"
-        }
+        "dockerfile": "../Dockerfile"
     },
     "runArgs": [
         // Set `host.docker.internal` to match Docker Desktop setups, in case this is running
@@ -26,11 +23,15 @@
         // Set `host.containers.internal` to match Podman setups to simplify cross engine configuration
         "--add-host=host.containers.internal:host-gateway"
         // A rootful dockerd socket belongs to root:docker, so the unprivileged user needs
-        // its group to reach it. Grant it without rebuilding the image by uncommenting
-        // and adapting this line to the group ID of the socket
-        // (`stat -c %g /var/run/docker.sock`), or bake it in with the DOCKER_GID build
-        // argument. Docker Desktop sockets are world-writable and need nothing.
+        // its group to reach it. Uncomment one of the two lines below and set it to the group
+        // ID of the socket, from `stat -c %g /var/run/docker.sock`: a literal number, or the host
+        // environment variable with `export DOCKER_GID=$(stat -c %g /var/run/docker.sock)`.
+        // Nothing to rebuild, the group is granted at container creation. Leave both commented
+        // when there is no rootful socket to reach: an empty DOCKER_GID gives `--group-add=` and
+        // the container fails to start. Docker Desktop sockets are world-writable and need
+        // nothing.
         // "--group-add=1001",
+        // "--group-add=${localEnv:DOCKER_GID}",
     ],
     // The image's label carries ~/.ssh.sh and runs it before this command.
     "postCreateCommand": "go mod download && go mod tidy",

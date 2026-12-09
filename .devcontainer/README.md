@@ -276,10 +276,17 @@ See [docker/devcontainer.json](docker/devcontainer.json) for the Docker Desktop 
 
 It builds and cross-builds using the docker plugin buildx.
 
-A rootful dockerd socket belongs to `root:docker`, so the unprivileged user needs that group to open it. You have two options:
+A rootful dockerd socket belongs to `root:docker`, so the unprivileged user needs that group to open it. Uncomment the `--group-add` line of the `runArgs` key in [.devcontainer/docker/devcontainer.json](docker/devcontainer.json) and give it the group of the socket, reported by `stat -c %g /var/run/docker.sock`. Nothing is rebuilt: the group is granted when the container is created.
 
-- Uncomment `// --group-add=$(stat -c %g /var/run/docker.sock)` in the `runArgs` key in [.devcontainer/docker/devcontainer.json](docker/devcontainer.json)
-- Set your host environment variable `export DOCKER_GID=$(stat -c %g /var/run/docker.sock)` and rebuild the container image. The [.devcontainer/docker/devcontainer.json](docker/devcontainer.json) already uses the host `DOCKER_GID` variable as its `DOCKER_GID` build argument.
+Rather than writing the number into the file, use the `${localEnv:DOCKER_GID}` form of the same line and export the value on the host, which the extension substitutes for you:
+
+```sh
+export DOCKER_GID=$(stat -c %g /var/run/docker.sock)
+```
+
+An unset variable yields `--group-add=` and the container fails to start, so keep the line commented out when you have no rootful socket to reach.
+
+Baking the group into the image is a separate matter, and only available when you build the image yourself: pass `DOCKER_GID` to [alpine.Dockerfile](../alpine.Dockerfile), as documented in [Non-root user](../README.md#non-root-user). The one-line `Dockerfile` this devcontainer builds declares no `ARG`, so a `DOCKER_GID` entry in its `build.args` is discarded with a `one or more build args were not consumed` warning.
 
 **Docker Desktop / OrbStack / Colima**: their socket is world-writable, nothing to do.
 
