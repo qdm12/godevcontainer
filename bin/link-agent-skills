@@ -1,0 +1,100 @@
+#!/bin/sh
+#
+# link-agent-skills: make the skills this image ships visible to agents that do not look in
+# ~/.agents/skills.
+#
+# The [Agent Skills](https://github.com/agentskills/agentskills) convention has agents search
+# ~/.agents/skills, and the image installs its skills there. Most harnesses follow it — Codex,
+# OpenCode, Pi — but a few only know their own directory, Claude Code being the one that matters
+# here (~/.claude/skills). This script links every skill of ~/.agents/skills into that directory,
+# so the same file is found wherever the agent looks, with nothing to keep in sync.
+#
+# It runs from postStartCommand, next to gh-token render, and it never overwrites anything: that
+# is what lets it run at every start. A name already present is provided, whoever provided it - the
+# person's own copy of the skill, or a ~/.claude mounted from the host that already holds one - and
+# is passed over in silence, because that is the steady state. Two things are still noted, since a
+# person would want to know:
+#
+#   - a symlink resolving to something that is not a skill directory, which belongs to a setup
+#     nobody should silently redirect. A broken one is different: it resolves to nothing, so
+#     nothing is lost by pointing it at the skill, and it is retargeted without a word.
+#   - a directory on another device than $HOME, which is a mount from the host. Nothing is written
+#     through it - not even a directory - so a skill it lacks is reported rather than added. The
+#     check walks up to the nearest existing directory, since a mounted ~/.claude often has no
+#     skills/ inside yet, and stat -L so a path reached through a symlink counts as where it lands.
+#
+# A stale symlink of the image's own is retargeted, since the image may have moved.
+
+set -eu
+
+SRC="${HOME}/.agents/skills"
+LINK_DIRS="${HOME}/.claude/skills"
+
+note() {
+    printf 'link-agent-skills: %s\n' "$1" >&2
+}
+
+if [ ! -d "${SRC}" ]; then
+    exit 0
+fi
+
+# A path on another device than the home directory is in a mount, so it belongs to the host. The
+# path need not exist yet - ~/.claude mounted with no skills/ inside is the common case - so the
+# nearest existing ancestor decides, rather than writing a directory through the mount.
+on_other_device() { # on_other_device <path>
+    path=$1
+    while [ ! -e "${path}" ]; do
+        parent=${path%/*}
+        [ -n "${parent}" ] || parent=/
+        [ "${parent}" != "${path}" ] || return 1
+        path=${parent}
+    done
+    # -L because a path reached through a symlink lives where the link points, which is the question.
+    [ "$(stat -L -c '%d' "${path}")" != "$(stat -L -c '%d' "${HOME}")" ]
+}
+
+for dir in ${LINK_DIRS}; do
+    [ -n "${dir}" ] || continue
+    mounted=0
+    if on_other_device "${dir}"; then
+        mounted=1
+    elif ! mkdir -p "${dir}" 2>/dev/null; then
+        note "cannot create ${dir}, skipped"
+        continue
+    fi
+
+    for skill in "${SRC}"/*/; do
+        [ -d "${skill}" ] || continue
+        name=$(basename "${skill}")
+        target="${SRC}/${name}"
+        link="${dir}/${name}"
+
+        stale=0
+        if [ -L "${link}" ]; then
+            if [ "$(readlink "${link}")" = "${target}" ]; then
+                continue # ours, and still correct
+            elif [ -d "${link}" ]; then
+                continue # a link to somebody else's skill
+            elif [ -e "${link}" ]; then
+                note "${link} points elsewhere, left alone"
+                continue
+            fi
+            stale=1 # broken link: ours, or of a skill the image no longer ships
+        elif [ -d "${link}" ]; then
+            continue # the person's own skill of the same name
+        elif [ -e "${link}" ]; then
+            note "${link} is in the way, left alone"
+            continue
+        fi
+
+        if [ "${mounted}" = 1 ]; then
+            # Nothing there to take its place: still not written into the person's home.
+            note "${dir} is a mount from the host, ${name} not linked"
+            continue
+        fi
+        if [ "${stale}" = 1 ]; then
+            rm -f "${link}"
+        fi
+        ln -s "${target}" "${link}"
+    done
+done

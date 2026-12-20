@@ -1,0 +1,34 @@
+name: gh token
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - bin/gh-token
+      - bin/link-agent-skills
+      - ci/test-gh-token.sh
+      - ci/test-link-agent-skills.sh
+      - .github/workflows/gh-token.yml
+  pull_request:
+    paths:
+      - bin/gh-token
+      - bin/link-agent-skills
+      - ci/test-gh-token.sh
+      - ci/test-link-agent-skills.sh
+      - .github/workflows/gh-token.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Both helpers are POSIX sh. gh-token has no dependency but git; gh is only there to check that
+  # the hosts.yml it writes is one gh accepts, and those checks skip themselves if gh is absent.
+  scripts:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh ci/test-gh-token.sh
+      - run: sh ci/test-link-agent-skills.sh

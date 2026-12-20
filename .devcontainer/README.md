@@ -17,7 +17,8 @@ A part of the configuration of this dev container is baked into the container im
 | Label key | Value |
 | --- | --- |
 | `postCreateCommand` | [`~/.ssh.sh`](https://github.com/qdm12/basedevcontainer/blob/master/.ssh.sh) |
-| `containerEnv` | `TZ` and `GH_TOKEN`, read from the host variables of the same name, and `SSH_AUTH_SOCK=/tmp/ssh-agent.sock` |
+| `postStartCommand` | `gh-token render && link-agent-skills`, see the [`gh` section](#gh) and [Agent context](#agent-context) |
+| `containerEnv` | `TZ`, read from the host variable of the same name, and `SSH_AUTH_SOCK=/tmp/ssh-agent.sock` |
 | `customizations.vscode` | the VSCode extensions and settings, the Go ones (gopls, gofumpt, golangci-lint, test flags) included |
 
 What are left in `devcontainer.json` ([docker](docker/devcontainer.json) or [podman](podman/devcontainer.json)) are:
@@ -29,7 +30,7 @@ What are left in `devcontainer.json` ([docker](docker/devcontainer.json) or [pod
 Your `devcontainer.json` is applied after the label and merges information differently:
 
 - `containerEnv` overrides key by key, not the entire dev container label-defined environment variables
-- `postCreateCommand` is **not** replaced. The image built-in `~/.ssh.sh` runs first and yours (`go mod download && go mod tidy`) after.
+- `postCreateCommand` is **not** replaced. The image built-in `~/.ssh.sh` runs first and yours (`go mod download && go mod tidy`) after. Likewise `postStartCommand`: the image's `gh-token render && link-agent-skills` runs first.
 - `customizations.vscode.extensions` are added to the image pre-defined extensions. To drop a pre-defined extension, prefix its id with `-`, for example `"-ms-azuretools.vscode-docker"`.
 - `customizations.vscode.settings` are defaults for the container, and can be overridden key by key.
 
@@ -42,6 +43,7 @@ Your `devcontainer.json` is applied after the label and merges information diffe
     touch ~/.zsh_history # ZSH shell commands history
     touch ~/AGENTS.md # AI agent context file
     touch ~/.config/containers/auth.json # Container registry credentials for container engine
+    mkdir -p ~/.config/devcontainer # GitHub tokens, one sub-directory per project (see the gh section)
     ```
 
    On top of these files, note by default this container bind mounts:
@@ -72,6 +74,8 @@ Your `devcontainer.json` is applied after the label and merges information diffe
 ### Agent context
 
 `~/AGENTS.md` is mounted at `/AGENTS.md`, at the root of the container filesystem, read-only. AI coding agents look for an `AGENTS.md` file in their working directory and in each of its parent directories, so a single file at `/` applies to every checkout, whatever `localWorkspaceFolder` the dev container was opened with, and to any harness following that convention. Edit it on the host.
+
+The image also installs [skills/gh-tokens](https://github.com/qdm12/godevcontainer/blob/master/skills/gh-tokens) at `~/.agents/skills/gh-tokens/`, the directory the [Agent Skills](https://github.com/agentskills/agentskills) convention has agents search: Pi, Codex and OpenCode look there. Claude Code looks in `~/.claude/skills` instead, so `link-agent-skills` — the second half of the image's `postStartCommand` — links every skill of `~/.agents/skills` into the directories those agents search on their own. One file, found wherever an agent looks, and nothing to keep in sync. Note this installation does not override if there is already such a skill.
 
 ### SSH keys
 
@@ -223,16 +227,50 @@ If you do not want to use SSH at all, comment out all the ssh mounts in `devcont
 
 ## `gh`
 
-1. [Create fine grained personal access token](https://github.com/settings/personal-access-tokens)
-2. Set it on your host environment variable as `GH_TOKEN`:
+You have multiple ways handle authentication with `gh`:
+
+- (**preferred**) use [`gh-token`](#gh-token) with a bind mounted config file - tailored for multiple tokens and AI agents
+- bind mount `~/.config/gh/hosts.yml` and run `gh auth login` if needed
+- inject `GH_TOKEN` via the `devcontainer.json`'s `"containerEnv"` object
+
+### `gh-token`
+
+1. [Create a fine grained personal access token](https://github.com/settings/personal-access-tokens) limited to the repositories your project needs.
+2. On your host, (temporarily) set `localWorkspaceFolderBasename` to the directory name of your project, for example `localWorkspaceFolderBasename=widgets`, and then run this on the host:
 
     ```sh
-    export GH_TOKEN=ghp_XXXXXXXXXXXXXXXX
+    mkdir -p ~/.config/devcontainer/$localWorkspaceFolderBasename
+    touch ~/.config/devcontainer/$localWorkspaceFolderBasename/gh-tokens.ini
+    chmod 600 ~/.config/devcontainer/$localWorkspaceFolderBasename/gh-tokens.ini
+    $EDITOR ~/.config/devcontainer/$localWorkspaceFolderBasename/gh-tokens.ini
     ```
 
-3. The devcontainer will pick it up and inject it as `GH_TOKEN`, which is then used by `gh` within the devcontainer.
+   Edit the file, with one ini section per token, for example:
 
-If needed, you can modify this in the `devcontainer.json` file the `containerEnv` key, for example if you prefer to read another variable name.
+    ```ini
+    [profile "primary"]
+            token = github_pat_11XXXXXXXXXXXXXXXX
+            description = acme/widgets: issues and pull requests, read and write
+
+    [profile "docs"]
+            token = github_pat_11YYYYYYYYYYYYYYYY
+            description = acme-corp/widgets-docs: issues only
+
+    [gh]
+            default = primary
+    ```
+
+   `default` names the profile plain `gh` uses. It is optional with a single profile and required with several. `description` is read by nobody — it is there so a person, or an AI agent, can pick the right token without trying each of them.
+3. Start the container. Its `postStartCommand` runs `gh-token render`, using [`gh-token`](https://github.com/qdm12/godevcontainer/tree/master/bin/gh-token), which reads your config.ini bind mounted from `${localEnv:HOME}/.config/devcontainer/${localWorkspaceFolderBasename}/gh-tokens.ini` to `~/.config/gh-tokens.ini`, and writes the default profile to `~/.config/gh/hosts.yml`; `gh auth status` then reports that account. Nothing goes over the network at start and no token lands in the environment.
+4. To act as another profile, name it in the command:
+
+    ```sh
+    gh-token docs -- gh issue close 42
+    ```
+
+   The token is exported to that one command only, so the identity you act as stays in the command line rather than in global state. `gh-token --help` is the whole interface, and [`skills/gh-tokens/SKILL.md`](https://github.com/qdm12/godevcontainer/blob/master/skills/gh-tokens/SKILL.md) is the same thing for agents.
+
+Editing the file takes effect at the next render — a container restart, or `gh-token render` by hand. If `~/.config/gh/hosts.yml` already held a `github.com` entry from `gh auth login`, it is kept under a `previous:` key in that file and a warning names it.
 
 ## Customization
 
@@ -286,7 +324,7 @@ export DOCKER_GID=$(stat -c %g /var/run/docker.sock)
 
 An unset variable yields `--group-add=` and the container fails to start, so keep the line commented out when you have no rootful socket to reach.
 
-Baking the group into the image is a separate matter, and only available when you build the image yourself: pass `DOCKER_GID` to [alpine.Dockerfile](../alpine.Dockerfile), as documented in [Non-root user](../README.md#non-root-user). The one-line `Dockerfile` this devcontainer builds declares no `ARG`, so a `DOCKER_GID` entry in its `build.args` is discarded with a `one or more build args were not consumed` warning.
+Baking the group into the image is a separate matter, and only available when you build the image yourself: pass `DOCKER_GID` to [alpine.Dockerfile](https://github.com/qdm12/godevcontainer/blob/master/alpine.Dockerfile), as documented in [Non-root user](https://github.com/qdm12/godevcontainer/blob/master/README.md#non-root-user). The one-line `Dockerfile` this devcontainer builds declares no `ARG`, so a `DOCKER_GID` entry in its `build.args` is discarded with a `one or more build args were not consumed` warning.
 
 **Docker Desktop / OrbStack / Colima**: their socket is world-writable, nothing to do.
 

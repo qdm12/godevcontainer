@@ -3,8 +3,8 @@
     // label already provides part of this configuration, and the keys below win over it:
     // see .devcontainer/README.md.
     "name": "project-dev",
-    // TZ, GH_TOKEN and SSH_AUTH_SOCK come from the image's label: only what the image cannot
-    // know, the engine this configuration drives, is set here.
+    // TZ, SSH_AUTH_SOCK and the gh-token render come from the image's label: only what the image
+    // cannot know, the engine this configuration drives, is set here.
     "containerEnv": {
         // podman is the podman-remote symlink of the image, and since Podman 5 it ignores
         // DOCKER_HOST: it resolves its destination from its own connection configuration,
@@ -65,6 +65,16 @@
             "source": "${localEnv:HOME}/.gitconfig",
             "target": "/home/user/.gitconfig",
             "type": "bind"
+        },
+        // GitHub tokens of this repository, one file per project, never committed. Written by hand
+        // on the host; read-only, so nothing running in the container can rewrite or delete it.
+        // gh-token renders its default profile into ~/.config/gh/hosts.yml when the container
+        // starts. See the README section "gh" and
+        // https://github.com/qdm12/godevcontainer/blob/master/skills/gh-tokens/SKILL.md.
+        {
+            "source": "${localEnv:HOME}/.config/devcontainer/${localWorkspaceFolderBasename}/gh-tokens.ini",
+            "target": "/home/user/.config/gh-tokens.ini",
+            "type": "bind,readonly"
         },
         // SSH agent socket forwarded from the host, so the private key
         // never enters the container. Host side should have the SSH_AUTH_SOCK

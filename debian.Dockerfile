@@ -116,20 +116,31 @@ COPY --chown="${USER_UID}:${USER_GID}" --from=kubectx /bin /usr/local/bin/kubect
 COPY --chown="${USER_UID}:${USER_GID}" --from=kubens /bin /usr/local/bin/kubens
 COPY --chown="${USER_UID}:${USER_GID}" --from=helm /bin /usr/local/bin/helm
 
+# gh-token: gives the container the GitHub token of the repository it was started in, taken from
+# that project's own gh-tokens.ini.
+# link-agent-skills makes the skills below findable by every agent.
+COPY --chown="${USER_UID}:${USER_GID}" --chmod=755 bin/gh-token bin/link-agent-skills /usr/local/bin/
+
+# The skill to use gh-tokens, so an agent in any project started from this image knows the interface.
+# It goes to .agents/skills, the discovery path Pi, Codex and OpenCode share. Claude Code reads
+# ~/.claude/skills instead, so link-agent-skills links it there when the container starts.
+COPY --chown="${USER_UID}:${USER_GID}" skills/gh-tokens ${USER_HOME}/.agents/skills/gh-tokens
+
 # Dev container metadata, read from the image by the VSCode Dev Containers extension and by
 # the Dev Containers CLI: https://containers.dev/implementors/spec/#image-metadata
-# It carries ~/.ssh.sh, TZ, SSH_AUTH_SOCK, GH_TOKEN, and the VSCode extensions and settings, the
-# Go ones included. How it merges with a devcontainer.json is documented in .devcontainer/README.md.
+# It carries ~/.ssh.sh, TZ, SSH_AUTH_SOCK, the gh-token render and the skill links, and the VSCode
+# extensions and settings, the Go ones included. How it merges with a devcontainer.json is documented in
+# .devcontainer/README.md.
 # It replaces the label basedevcontainer ships, a LABEL overriding the inherited value entirely:
 # the list below is this repository's own, taken from devcontainer.json, so what the base image
 # pre-defines (Bookmarks, git-graph, quicktype, ...) is absent from the image unless listed here.
 LABEL devcontainer.metadata="[ \
     { \
         \"postCreateCommand\": \"~/.ssh.sh\", \
+        \"postStartCommand\": \"gh-token render && link-agent-skills\", \
         \"containerEnv\": { \
             \"TZ\": \"\${localEnv:TZ}\", \
-            \"SSH_AUTH_SOCK\": \"/tmp/ssh-agent.sock\", \
-            \"GH_TOKEN\": \"\${localEnv:GH_TOKEN}\" \
+            \"SSH_AUTH_SOCK\": \"/tmp/ssh-agent.sock\" \
         }, \
         \"customizations\": {\"vscode\": { \
             \"extensions\": [ \

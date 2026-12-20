@@ -1,0 +1,224 @@
+#!/bin/sh
+#
+# gh-token: run gh with one of the repository's GitHub tokens.
+#
+# The tokens live in a single file on the host, ~/.config/devcontainer/<project>/gh-tokens.ini,
+# bind mounted at ~/.config/gh-tokens.ini and kept at mode 0600: gh-token only ever reads it, and
+# writes nothing anywhere except ~/.config/gh/hosts.yml. It is parsed with `git config -f`, so the
+# format is INI with a section per profile:
+#
+#     [profile "primary"]
+#             token = github_pat_11...
+#             description = token for acme/widgets: issues + pull requests, read/write
+#
+#     [profile "docs"]
+#             token = ghp_...
+#             description = acme-corp/widgets-docs: contents write
+#
+# One profile is the default, the one plain `gh` uses. With a single profile that is it; with
+# several, name it in a `[gh]` section holding `default = primary`. The `description` keys are
+# for people and agents: gh-token never reads them, and neither does gh.
+#
+# Two commands:
+#
+#     gh-token render                       # called by postStartCommand
+#     gh-token <profile> -- gh pr create    # run anything with that profile's token
+#
+# `render` writes the default profile into ~/.config/gh/hosts.yml, so a plain `gh` works with no
+# profile given. Only the default profile goes there: the others are selected per invocation,
+# which keeps the acting identity explicit in the command instead of in global state.
+#
+# Precedence to know about: gh reads GH_TOKEN and GITHUB_TOKEN from the environment first and
+# ignores ~/.config/gh/hosts.yml when either is set. gh-token exports GH_TOKEN for the command it
+# wraps, and nothing else.
+#
+# Upstream is converging on the same idea: https://github.com/cli/cli/issues/326 binds accounts
+# per command, repo, directory and owner, with a GH_ACCOUNT variable. When it ships this file
+# becomes a thin adapter over it, and gh-tokens.ini stays the source of truth.
+
+set -eu
+
+CONFIG="${GH_TOKENS_FILE:-${HOME}/.config/gh-tokens.ini}"
+# Same default and same override as gh itself.
+GH_HOME="${GH_CONFIG_DIR:-${HOME}/.config/gh}"
+HOSTS="${GH_HOME}/hosts.yml"
+
+die() {
+    printf 'gh-token: %s\n' "$1" >&2
+    exit 1
+}
+
+# git config exits 1 on a missing key or a missing file, which is not always an error here.
+cfg() {
+    git config -f "${CONFIG}" "$@"
+}
+
+# Profile names straight out of the file headers, in the order they were written: with no explicit
+# default the first one wins, so the order must stay the author's and not a sort order. Read from
+# the file rather than from `git config --get-regexp`, whose output quoting depends on the name.
+sections() {
+    [ -f "${CONFIG}" ] || return 0
+    sed -nE 's/^[[:space:]]*\[profile[[:space:]]+"([^"]+)"[[:space:]]*\][[:space:]]*$/\1/p' "${CONFIG}"
+}
+
+# The names that are actually usable, i.e. hold a token: what to show someone who mistyped one.
+profiles() {
+    [ -f "${CONFIG}" ] || return 0
+    name=
+    for name in $(sections); do
+        if [ -n "$(cfg --get "profile.${name}.token" 2>/dev/null || true)" ]; then
+            printf '%s\n' "${name}"
+        fi
+    done
+    return 0
+}
+
+die_no_profile() {
+    available=$(profiles | tr '\n' ' ')
+    if [ -z "${available}" ]; then
+        die "$1; ${CONFIG} has no [profile \"name\"] section with a token"
+    fi
+    die "$1; available profiles: ${available}"
+}
+
+usage() {
+    printf '%s\n' \
+        'usage: gh-token render' \
+        '       gh-token <profile> -- <command> [args...]' \
+        '' \
+        "config:  ${CONFIG}" \
+        "profiles: $(profiles)"
+    exit 1
+}
+
+render() {
+    if [ ! -f "${CONFIG}" ]; then
+        # A fresh clone has no token file and must not keep the container from starting.
+        printf 'gh-token: no %s, leaving gh unauthenticated\n' "${CONFIG}" >&2
+        return 0
+    fi
+
+    default=$(cfg --get gh.default 2>/dev/null || true)
+    if [ -z "${default}" ]; then
+        # A single profile is its own default: that is the common case, and it keeps a one-token
+        # project to one section. With several, picking one would decide which account signs an
+        # issue or a pull request, so stop and make the person say which one.
+        count=$(sections | grep -c .)
+        [ "${count}" -le 1 ] ||
+            die "no default: ${CONFIG} has ${count} profiles ($(sections | tr '\n' ' ')) and no default = <name>; say which one plain gh should use"
+        default=$(sections | head -1)
+    fi
+    [ -n "${default}" ] || die_no_profile "no [profile \"name\"] section in ${CONFIG}"
+    token=$(cfg --get "profile.${default}.token" 2>/dev/null || true)
+    [ -n "${token}" ] || die_no_profile "profile '${default}' has no token in ${CONFIG}"
+
+    mkdir -p "${GH_HOME}"
+    tmp=$(mktemp -d)
+    trap 'rm -rf "${tmp}"' EXIT INT TERM
+
+    # Split the current hosts.yml into the github.com body and everything else. gh reads the top
+    # level keys as host names, so the other hosts stay verbatim and only github.com is displaced.
+    if [ -f "${HOSTS}" ]; then
+        awk -v OTHERS="${tmp}/others" -v BODY="${tmp}/body" '
+            /^[^#[:space:]]/ {
+                if (index($0, "github.com:") == 1) { st = "gh"; next }
+                st = "other"; print > OTHERS; next
+            }
+            { if (st == "gh") print > BODY; else print > OTHERS }
+        ' "${HOSTS}"
+    fi
+    [ -f "${tmp}/body" ] || : >"${tmp}/body"
+    [ -f "${tmp}/others" ] || : >"${tmp}/others"
+
+    # What a previous render parked under our `previous:` key, dedented back to the github.com
+    # level so it can be parked again at the same depth: keeping it verbatim would nest a copy of
+    # the copy on every start. `kept` is the entry without that parking space.
+    awk '
+        /^    previous:[ \t]*$/ { skip = 1; next }
+        skip && /^(    [^ ]|[^ ])/ { skip = 0 }
+        skip { sub(/^    /, ""); print > PREV; next }
+        { print > KEPT }
+    ' PREV="${tmp}/prev" KEPT="${tmp}/kept" "${tmp}/body"
+    : >"${tmp}/park" "${tmp}/empty"
+    [ -f "${tmp}/prev" ] || : >"${tmp}/prev"
+    [ -f "${tmp}/kept" ] || : >"${tmp}/kept"
+
+    # The credential the old entry authenticated with decides what the rest of it is worth. Keys
+    # are compared by value, not by name, so a foreign token stays paired with its login.
+    oldtoken=$(awk '/^    oauth_token:/ { sub(/^    oauth_token:[[:space:]]*/, ""); print; exit }' "${tmp}/kept")
+    displaced=''
+    if [ -n "${oldtoken}" ] && [ "${oldtoken}" != "${token}" ]; then
+        # A different token got there first, from `gh auth login` or from another project. It is
+        # displaced, so all of it goes under `previous:` rather than being dropped: whoever needs
+        # it back should find it, not have to re-authenticate.
+        displaced=$(sed -n 's/^ *user:[[:space:]]*//p' "${tmp}/kept" | head -1)
+        cat "${tmp}/prev" "${tmp}/kept" >"${tmp}/park"
+        rest=${tmp}/empty
+    else
+        # Same token, or nothing of anyone else's to keep. Everything else in the entry is gh's
+        # own settings, so it survives next to ours; only the two lines we write are replaced,
+        # which is what makes a second render change nothing.
+        grep -vE '^    (oauth_token|user):' "${tmp}/kept" >"${tmp}/rest" || true
+        cp "${tmp}/prev" "${tmp}/park"
+        rest=${tmp}/rest
+    fi
+
+    {
+        printf 'github.com:\n'
+        printf '    oauth_token: %s\n' "${token}"
+        printf '    user: %s\n' "${default}"
+        if [ -s "${tmp}/park" ]; then
+            printf '    previous:\n'
+            sed 's/^/    /' "${tmp}/park"
+        fi
+        if [ -s "${rest}" ]; then
+            cat "${rest}"
+        fi
+        cat "${tmp}/others"
+    } >"${tmp}/hosts.new"
+
+    if [ -f "${HOSTS}" ] && cmp -s "${tmp}/hosts.new" "${HOSTS}"; then
+        # Already what we would write, so say nothing: gh rewrites this file between starts and a
+        # warning here would cry wolf on every container start.
+        return 0
+    fi
+
+    if [ -n "${displaced}" ]; then
+        printf 'gh-token: warning: %s held a different github.com entry (login: %s); kept under the previous key in that file\n' \
+            "${HOSTS}" "${displaced}" >&2
+    fi
+
+    # 0600 before the content lands: hosts.yml holds a token.
+    (
+        umask 077
+        cat "${tmp}/hosts.new" >"${HOSTS}.tmp"
+        mv -f "${HOSTS}.tmp" "${HOSTS}"
+    )
+}
+
+run() {
+    profile=$1
+    shift
+    if [ $# -gt 0 ] && [ "$1" = "--" ]; then
+        shift
+    fi
+    [ $# -gt 0 ] || usage
+    case ${profile} in
+    *[!A-Za-z0-9_-]*) die_no_profile "invalid profile name '${profile}': use [A-Za-z0-9_-], no dot" ;;
+    '') die_no_profile "empty profile name" ;;
+    esac
+    token=$(cfg --get "profile.${profile}.token" 2>/dev/null || true)
+    [ -n "${token}" ] || die_no_profile "unknown profile '${profile}'"
+    # Exported rather than passed as an argument: `env GH_TOKEN=x gh ...` puts the token in ps,
+    # and `GH_TOKEN=$(gh-token x)` puts it in the transcript and in the shell history.
+    GH_TOKEN=${token}
+    export GH_TOKEN
+    exec "$@"
+}
+
+[ $# -gt 0 ] || usage
+case $1 in
+render) render ;;
+-h | --help | help) usage ;;
+*) run "$@" ;;
+esac
