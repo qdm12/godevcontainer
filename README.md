@@ -56,6 +56,7 @@ Ultimate Go development container for Visual Studio Code
   - `apk` (Alpine) and `apt-get` (Debian) install packages from that user, no sudo involved
 - Cross platform
   - Easily bind mount your SSH keys to use with **git**
+  - Authenticate `gh` per repository with `gh-token`, from one read-only token file per project, see [`gh`](.devcontainer/README.md#gh)
   - Manage your host Docker from within the dev container, more details at [qmcgaw/basedevcontainer](https://github.com/qdm12/basedevcontainer#features)
 - Compatible with both the Docker and Podman engines
 - Extensible with docker-compose.yml

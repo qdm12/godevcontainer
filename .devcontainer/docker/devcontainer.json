@@ -58,6 +58,17 @@
             "target": "/home/user/.gitconfig",
             "type": "bind"
         },
+        // GitHub tokens of this repository, one file per project, never committed. Written by hand
+        // on the host, mode 600; read-only, so nothing running in the container can rewrite or
+        // delete it. gh-token, shipped by the base image, renders its default profile into
+        // ~/.config/gh/hosts.yml when the container starts. See the "gh" section of README.md next
+        // to this file, and the skill the base image ships:
+        // https://github.com/qdm12/basedevcontainer/blob/master/skills/gh-tokens/SKILL.md
+        {
+            "source": "${localEnv:HOME}/.config/devcontainer/${localWorkspaceFolderBasename}/gh-tokens.ini",
+            "target": "/home/user/.config/gh-tokens.ini",
+            "type": "bind,readonly"
+        },
         // SSH agent socket forwarded from the host, so the private key
         // never enters the container. Host side should have the SSH_AUTH_SOCK
         // environment variable set as the path to the socket.

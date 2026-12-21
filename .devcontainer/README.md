@@ -17,7 +17,8 @@ A part of the configuration of this dev container is baked into the container im
 | Label key | Value |
 | --- | --- |
 | `postCreateCommand` | [`~/.ssh.sh`](https://github.com/qdm12/basedevcontainer/blob/master/.ssh.sh) |
-| `containerEnv` | `TZ` and `GH_TOKEN`, read from the host variables of the same name, and `SSH_AUTH_SOCK=/tmp/ssh-agent.sock` |
+| `postStartCommand` | `gh-token render && link-agent-skills`, see the [`gh`](#gh) section and [Agent context](#agent-context) |
+| `containerEnv` | `TZ`, read from the host variable of the same name, and `SSH_AUTH_SOCK=/tmp/ssh-agent.sock` |
 | `customizations.vscode` | the VSCode extensions and settings, the Go ones (gopls, gofumpt, golangci-lint, test flags) included |
 
 What are left in `devcontainer.json` ([docker](docker/devcontainer.json) or [podman](podman/devcontainer.json)) are:
@@ -30,6 +31,7 @@ Your `devcontainer.json` is applied after the label and merges information diffe
 
 - `containerEnv` overrides key by key, not the entire dev container label-defined environment variables
 - `postCreateCommand` is **not** replaced. The image built-in `~/.ssh.sh` runs first and yours (`go mod download && go mod tidy`) after.
+- `postStartCommand` is **not** replaced either: the image's `gh-token render && link-agent-skills` runs first, then yours. Chaining runs the other way too - a `postCreateCommand` that fails skips `postStartCommand` entirely, and `gh` then reports not logged in.
 - `customizations.vscode.extensions` are added to the image pre-defined extensions. To drop a pre-defined extension, prefix its id with `-`, for example `"-ms-azuretools.vscode-docker"`.
 - `customizations.vscode.settings` are defaults for the container, and can be overridden key by key.
 
@@ -42,6 +44,7 @@ Your `devcontainer.json` is applied after the label and merges information diffe
     touch ~/.zsh_history # ZSH shell commands history
     touch ~/AGENTS.md # AI agent context file
     touch ~/.config/containers/auth.json # Container registry credentials for container engine
+    mkdir -p ~/.config/devcontainer # GitHub tokens, one sub-directory per project (see the gh section)
     ```
 
    On top of these files, note by default this container bind mounts:
@@ -72,6 +75,8 @@ Your `devcontainer.json` is applied after the label and merges information diffe
 ### Agent context
 
 `~/AGENTS.md` is mounted at `/AGENTS.md`, at the root of the container filesystem, read-only. AI coding agents look for an `AGENTS.md` file in their working directory and in each of its parent directories, so a single file at `/` applies to every checkout, whatever `localWorkspaceFolder` the dev container was opened with, and to any harness following that convention. Edit it on the host.
+
+The base image installs [skills/gh-tokens](https://github.com/qdm12/basedevcontainer/tree/master/skills/gh-tokens) at `~/.agents/skills/gh-tokens/`, the directory the [Agent Skills](https://github.com/agentskills/agentskills) convention has agents search: Pi, Codex and OpenCode look there. Claude Code looks in `~/.claude/skills` instead, so `link-agent-skills` - the second half of the image's `postStartCommand` - links every skill of `~/.agents/skills` into the directories those agents search on their own. One file, found wherever an agent looks, and nothing to keep in sync. Note this installation does not override if there is already such a skill.
 
 ### SSH keys
 
@@ -223,16 +228,66 @@ If you do not want to use SSH at all, comment out all the ssh mounts in `devcont
 
 ## `gh`
 
-1. [Create fine grained personal access token](https://github.com/settings/personal-access-tokens)
-2. Set it on your host environment variable as `GH_TOKEN`:
+You have multiple ways to handle authentication with `gh`:
+
+- (**preferred**) use [`gh-token`](#gh-token) with a bind mounted config file - tailored for multiple tokens and AI agents
+- bind mount `~/.config/gh/hosts.yml` and run `gh auth login` if needed
+- inject `GH_TOKEN` via the `devcontainer.json`'s `"containerEnv"` object
+
+### `gh-token`
+
+The base image ships [`gh-token`](https://github.com/qdm12/basedevcontainer/blob/master/bin/gh-token), and the `devcontainer.json` of this repository bind mounts one token file per project, so `gh` works from the moment the container starts and an AI agent can act as several identities without a token ever landing in its environment.
+
+1. [Create a fine grained personal access token](https://github.com/settings/personal-access-tokens) limited to the repositories your project needs.
+2. On your host, (temporarily) set `localWorkspaceFolderBasename` to the directory name of your project, for example `localWorkspaceFolderBasename=widgets`, and then run this on the host:
 
     ```sh
-    export GH_TOKEN=ghp_XXXXXXXXXXXXXXXX
+    mkdir -p ~/.config/devcontainer/$localWorkspaceFolderBasename
+    touch ~/.config/devcontainer/$localWorkspaceFolderBasename/gh-tokens.ini
+    chmod 600 ~/.config/devcontainer/$localWorkspaceFolderBasename/gh-tokens.ini
+    $EDITOR ~/.config/devcontainer/$localWorkspaceFolderBasename/gh-tokens.ini
     ```
 
-3. The devcontainer will pick it up and inject it as `GH_TOKEN`, which is then used by `gh` within the devcontainer.
+   Edit the file, with one ini section per token, for example:
 
-If needed, you can modify this in the `devcontainer.json` file the `containerEnv` key, for example if you prefer to read another variable name.
+    ```ini
+    [profile "primary"]
+            token = github_pat_11XXXXXXXXXXXXXXXX
+            description = acme/widgets: issues and pull requests, read and write
+
+    [profile "docs"]
+            token = github_pat_11YYYYYYYYYYYYYYYY
+            description = acme-corp/widgets-docs: issues only
+
+    [gh]
+            default = primary
+    ```
+
+   `default` names the profile plain `gh` uses. It is optional with a single profile and required with several. `description` is read by nobody - it is there so a person, or an AI agent, can pick the right token without trying each of them.
+3. Start the container. Its `postStartCommand` runs `gh-token render`, which reads your config file bind mounted from `${localEnv:HOME}/.config/devcontainer/${localWorkspaceFolderBasename}/gh-tokens.ini` to `~/.config/gh-tokens.ini` and writes the default profile to `~/.config/gh/hosts.yml`; `gh auth status` then reports that account. Nothing goes over the network at start and no token lands in the environment.
+4. To act as another profile, name it in the command:
+
+    ```sh
+    gh-token docs -- gh issue close 42
+    ```
+
+   The token is exported to that one command only, so the identity you act as stays in the command line rather than in global state. `gh-token --help` is the whole interface, and [`skills/gh-tokens/SKILL.md`](https://github.com/qdm12/basedevcontainer/blob/master/skills/gh-tokens/SKILL.md) is the same thing for agents.
+
+Editing the file takes effect at the next render - a container restart, or `gh-token render` by hand. If `~/.config/gh/hosts.yml` already held a `github.com` entry from `gh auth login`, it is kept under a `previous:` key in that file and a warning names it.
+
+A file that holds no token is harmless: `gh-token render` says so and leaves `gh` unauthenticated, since a half-filled file must not stop the container from starting. Same when the container cannot read it, which is a question of ownership as the container reads it as uid `1000`. An ambiguous default (several profiles, no `default`) is fatal instead, as picking one would decide which account signs your issues and pull requests.
+
+### `GH_TOKEN`
+
+To inject a single token from the host environment instead, put this in `devcontainer.json`:
+
+```jsonc
+"containerEnv": {
+    "GH_TOKEN": "${localEnv:GH_TOKEN}"
+},
+```
+
+Note `gh` prefers `GH_TOKEN` over `~/.config/gh/hosts.yml`, so it shadows `gh-token` for every command of the container: that is why the image does not set it any more.
 
 ## Customization
 

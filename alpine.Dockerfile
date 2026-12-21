@@ -1,4 +1,4 @@
-ARG BASEDEV_VERSION=v0.32.0
+ARG BASEDEV_VERSION=v0.33.0
 ARG ALPINE_VERSION=3.24
 ARG GO_VERSION=1.27
 ARG GOMODIFYTAGS_VERSION=v1.17.0
@@ -114,18 +114,19 @@ COPY --chown="${USER_UID}:${USER_GID}" --from=helm /bin /usr/local/bin/helm
 
 # Dev container metadata, read from the image by the VSCode Dev Containers extension and by
 # the Dev Containers CLI: https://containers.dev/implementors/spec/#image-metadata
-# It carries ~/.ssh.sh, TZ, SSH_AUTH_SOCK, GH_TOKEN, and the VSCode extensions and settings, the
-# Go ones included. How it merges with a devcontainer.json is documented in .devcontainer/README.md.
+# It carries ~/.ssh.sh, the gh-token render and the skill links, TZ, SSH_AUTH_SOCK, and the VSCode
+# extensions and settings, the Go ones included. How it merges with a devcontainer.json is in
+# .devcontainer/README.md.
 # It replaces the label basedevcontainer ships, a LABEL overriding the inherited value entirely:
 # the list below is this repository's own, taken from devcontainer.json, so what the base image
 # pre-defines (Bookmarks, git-graph, quicktype, ...) is absent from the image unless listed here.
 LABEL devcontainer.metadata="[ \
     { \
         \"postCreateCommand\": \"~/.ssh.sh\", \
+        \"postStartCommand\": \"gh-token render && link-agent-skills\", \
         \"containerEnv\": { \
             \"TZ\": \"\${localEnv:TZ}\", \
-            \"SSH_AUTH_SOCK\": \"/tmp/ssh-agent.sock\", \
-            \"GH_TOKEN\": \"\${localEnv:GH_TOKEN}\" \
+            \"SSH_AUTH_SOCK\": \"/tmp/ssh-agent.sock\" \
         }, \
         \"customizations\": {\"vscode\": { \
             \"extensions\": [ \
