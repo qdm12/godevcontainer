@@ -41,6 +41,14 @@
         // the image owns, and podman-only: the Docker engine rejects this flag.
         "--userns=keep-id"
     ],
+    // The engine also places these in the ambient set of the container's init process,
+    // so the unprivileged container user holds them without sudo, even under `--userns=keep-id`.
+    "capAdd": [
+        "SYS_PTRACE" // dlv Go debugging
+    ],
+    "securityOpt": [
+        "seccomp=unconfined" // for dlv Go debugging
+    ],
     // The image's label carries ~/.ssh.sh and runs it before this command.
     "postCreateCommand": "go mod download && go mod tidy",
     // Mount the checkout at the SAME absolute path it has on the host. A path handed
