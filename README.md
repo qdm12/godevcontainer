@@ -7,8 +7,6 @@ Ultimate Go development container for Visual Studio Code
 [![Alpine](https://github.com/qdm12/godevcontainer/actions/workflows/alpine.yml/badge.svg)](https://github.com/qdm12/godevcontainer/actions/workflows/alpine.yml)
 [![Debian](https://github.com/qdm12/godevcontainer/actions/workflows/debian.yml/badge.svg)](https://github.com/qdm12/godevcontainer/actions/workflows/debian.yml)
 
-[![dockeri.co](https://dockeri.co/image/qmcgaw/godevcontainer)](https://hub.docker.com/r/qmcgaw/godevcontainer)
-
 ![Last Docker tag](https://img.shields.io/docker/v/qmcgaw/godevcontainer?sort=semver&label=Last%20Docker%20tag)
 [![Latest size](https://img.shields.io/docker/image-size/qmcgaw/godevcontainer/latest?label=Latest%20image)](https://hub.docker.com/r/qmcgaw/godevcontainer/tags)
 
@@ -44,7 +42,7 @@ Ultimate Go development container for Visual Studio Code
 - Go tooling [integrating with VS code](https://github.com/Microsoft/vscode-go/wiki/Go-tools-that-the-Go-extension-depends-on), all cross built statically from source at the [binpot](https://github.com/qdm12/binpot):
   - [Google's Go language server gopls](https://github.com/golang/tools/tree/master/gopls)
   - [golangci-lint](https://github.com/golangci/golangci-lint), includes golint and other linters
-  - [dlv](https://github.com/go-delve/delve/cmd/dlv) ⚠️ only works on `amd64` and `arm64`
+  - [dlv](https://github.com/go-delve/delve/tree/master/cmd/dlv) ⚠️ only works on `amd64` and `arm64`
   - [gomodifytags](https://github.com/fatih/gomodifytags)
   - [goplay](https://github.com/haya14busa/goplay)
   - [impl](https://github.com/josharian/impl)
