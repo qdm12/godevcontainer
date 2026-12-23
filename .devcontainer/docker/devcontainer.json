@@ -1,18 +1,13 @@
 {
     // See https://containers.dev/implementors/json_reference/. The image's devcontainer.metadata
-    // label already provides part of this configuration, and the keys below win over it:
-    // see .devcontainer/README.md.
+    // label already provides part of this configuration. This file is merged into it key by key,
+    // and the merge is not uniform: see .devcontainer/README.md#where-the-configuration-lives.
     "name": "project-dev",
-    // The account the image runs as is baked into it: `user`, uid and gid 1000, home /home/user,
-    // which the /home/user mount targets below must match. No build argument changes it from here:
-    // ../Dockerfile is a single FROM of the published image and declares no ARG, so anything passed
-    // is discarded - podman warns `one or more build args were not consumed`, buildx says nothing,
-    // and the account stays uid 1000 either way. To build the image with another name or UID, run
-    // alpine.Dockerfile or debian.Dockerfile from the repository root with --build-arg USER_UID=...
-    // and point the dockerfile key at it. To just match your host uid, set "containerUser": "user"
-    // with "updateRemoteUserUID": true: the extension rewrites the account's uid at container
-    // creation. Both keys are required, as the spec only applies updateRemoteUserUID when
-    // containerUser or remoteUser is set explicitly, which the image's USER instruction is not.
+    // Do not set "remoteUser" or "containerUser" numerically: same rule as in podman/devcontainer.json,
+    // the engine drops the container's ambient capabilities on any exec whose --user string does not
+    // match the stored one. Here the image's USER instruction stores the name `user`, so `-u 1000`
+    // runs at uid 1000 without the capabilities of `capAdd` below, while naming it `user` is safe -
+    // the reverse of podman, where --userns=keep-id stores the numeric `1000:1000` instead.
     "build": {
         "dockerfile": "../Dockerfile"
     },
@@ -23,14 +18,14 @@
         // Set `host.containers.internal` to match Podman setups to simplify cross engine configuration
         "--add-host=host.containers.internal:host-gateway"
         // A rootful dockerd socket belongs to root:docker, so the unprivileged user needs
-        // its group to reach it. Uncomment one of the two lines below and set it to the group
-        // ID of the socket, from `stat -c %g /var/run/docker.sock`: a literal number, or the host
-        // environment variable with `export DOCKER_GID=$(stat -c %g /var/run/docker.sock)`.
-        // Nothing to rebuild, the group is granted at container creation. Leave both commented
-        // when there is no rootful socket to reach: an empty DOCKER_GID gives `--group-add=` and
-        // the container fails to start. Docker Desktop sockets are world-writable and need
-        // nothing.
-        // "--group-add=1001",
+        // its group to reach it. Uncomment the line below and give it the group of the socket,
+        // from `stat -c %g /var/run/docker.sock`: keep the variable and export it on the host
+        // with `export DOCKER_GID=$(stat -c %g /var/run/docker.sock)`, which the extension
+        // substitutes when it creates the container - a new value then needs the container
+        // recreated; or replace `${localEnv:DOCKER_GID}` with the number itself. Nothing about
+        // the image is involved: the group is granted at container creation. Leave the line
+        // commented when there is no rootful socket to reach. Docker Desktop sockets are
+        // world-writable and need nothing.
         // "--group-add=${localEnv:DOCKER_GID}",
     ],
     // The engine also places these in the ambient set of the container's init process,
@@ -147,5 +142,14 @@
             "target": "/home/user/.config/containers/auth.json",
             "type": "bind"
         }
-    ]
+    ],
+    // Everything the image's devcontainer.metadata label already carries is left out here. Keys
+    // added below join the label's instead of replacing them: extensions concatenate, and settings
+    // override key by key. Only what this container adds should remain below.
+    "customizations": {
+        "vscode": {
+            "extensions": [],
+            "settings": {}
+        }
+    }
 }

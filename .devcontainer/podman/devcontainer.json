@@ -1,8 +1,14 @@
 {
     // See https://containers.dev/implementors/json_reference/. The image's devcontainer.metadata
-    // label already provides part of this configuration, and the keys below win over it:
-    // see .devcontainer/README.md.
+    // label already provides part of this configuration. This file is merged into it key by key,
+    // and the merge is not uniform: see .devcontainer/README.md#where-the-configuration-lives.
     "name": "project-dev",
+    // Do not set "remoteUser": the image runs as an unprivileged account (uid/gid 1000, name `user`),
+    // `--userns=keep-id` rewrites the stored user to the numeric `1000:1000`, and Podman drops the
+    // container's ambient capabilities from any exec whose --user string does not match it exactly:
+    // naming the account, or the bare `1000`, starts the editor server and every terminal under it
+    // with none of the capabilities of `capAdd` below (i.e. `SYS_PTRACE`, so no dlv), at uid 1000 all
+    // the same. Leaving the key out passes no --user at all, and the capabilities hold.
     // TZ and SSH_AUTH_SOCK come from the image's label: only what the image cannot know, the
     // engine this configuration drives, is set here.
     "containerEnv": {
@@ -18,14 +24,6 @@
         // On the legacy builder `docker build --platform linux/arm64` builds and runs fine.
         "DOCKER_BUILDKIT": "0"
     },
-    // The account the image runs as is baked into it: `user`, uid and gid 1000, home /home/user,
-    // which the /home/user mount targets below must match. No build argument changes it from here:
-    // ../Dockerfile is a single FROM of the published image and declares no ARG, so anything passed
-    // is discarded - podman warns `one or more build args were not consumed` and the account stays
-    // uid 1000. To build the image with another name or UID, run alpine.Dockerfile or
-    // debian.Dockerfile from the repository root with --build-arg USER_UID=... and point the
-    // dockerfile key at it. Rootless podman needs none of that for file ownership: its socket
-    // already belongs to you, and --userns=keep-id below maps your host uid into the container.
     "build": {
         "dockerfile": "../Dockerfile"
     },
@@ -158,5 +156,14 @@
             "target": "/home/user/.config/containers/auth.json",
             "type": "bind"
         }
-    ]
+    ],
+    // Everything the image's devcontainer.metadata label already carries is left out here. Keys
+    // added below join the label's instead of replacing them: extensions concatenate, and settings
+    // override key by key. Only what this container adds should remain below.
+    "customizations": {
+        "vscode": {
+            "extensions": [],
+            "settings": {}
+        }
+    }
 }
